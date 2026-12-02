@@ -10,6 +10,7 @@ code,city,state,country
 12,Wooster,OH,USA
 15,Frankfort East,IN,USA
 19,Frankfort Core,IN,USA
+20,,,
 21,San Antonio,TX,USA
 22,Dallas,TX,USA
 25,Topeka,KS,USA
@@ -27,7 +28,7 @@ code,city,state,country
 54,,,
 57,Pulaski,TN,USA
 59,Mexicali,BC,Mexico
-61,Stacy's,MA,USA
+61,Randolph,MA,USA
 64,Williamsport,PA,USA
 65,Kirkwood,NY,USA
 66,Dayville,CT,USA
@@ -42,14 +43,14 @@ code,city,state,country
 94,West Valley City,UT,USA
 1A,Pointe-Claire,QC,Canada
 2W,,,
-5M,,,
+5M,,,USA
 7T,,,
-8U,,,
-AG,,,
+8U,,,USA
+AG,,,USA
 AM,,,
 CZ,Columbia,MO,USA
 QC,,,
 QH,,,
 SW,,,
-TC,,,
+TC,,,USA
 TO,,,

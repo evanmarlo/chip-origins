@@ -22,8 +22,16 @@ class RatingSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Rating
-        fields = ['plant_code', 'score', 'created_at']
-        read_only_fields = ['created_at']
+        fields = ['plant_code', 'score', 'created_at', 'updated_at']
+        read_only_fields = ['created_at', 'updated_at']
+
+    def validate(self, attrs):
+        # Only on create: a second POST for the same factory is a conflict, use PUT.
+        request = self.context.get('request')
+        if self.instance is None and request and Rating.objects.filter(
+                user=request.user, factory=attrs['factory']).exists():
+            raise serializers.ValidationError('You already rated this factory; use PUT to change it.')
+        return attrs
 
 
 class ScanSerializer(serializers.ModelSerializer):

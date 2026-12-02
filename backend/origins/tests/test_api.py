@@ -16,22 +16,25 @@ class ApiTests(APITestCase):
         self.client.credentials(HTTP_AUTHORIZATION='Token ' + r.data['token'])
 
     def test_lookup_anonymous(self):
-        r = self.client.post('/api/lookup/', {'code': '6462307xx'})
-        self.assertEqual(r.status_code, 200)
+        r = self.client.post('/api/scans/', {'code': '6462307xx'})
+        self.assertEqual(r.status_code, 200)  # not saved
         self.assertEqual(r.data['factory']['location'], 'Vancouver, WA, USA')
         self.assertEqual(Scan.objects.count(), 0)
 
     def test_lookup_unknown_plant_is_404(self):
-        self.assertEqual(self.client.post('/api/lookup/', {'code': '6992307xx'}).status_code, 404)
+        self.assertEqual(self.client.post('/api/scans/', {'code': '6992307xx'}).status_code, 404)
 
     def test_lookup_bad_code_is_400(self):
-        self.assertEqual(self.client.post('/api/lookup/', {'code': '1'}).status_code, 400)
+        self.assertEqual(self.client.post('/api/scans/', {'code': '1'}).status_code, 400)
 
     def test_lookup_saves_scan_when_logged_in(self):
         self.register()
-        self.client.post('/api/lookup/', {'code': '6462307xx', 'chip_type': "Lay's Classic"})
-        r = self.client.get('/api/me/scans/')
-        self.assertEqual(len(r.data['results'] if 'results' in r.data else r.data), 1)
+        r = self.client.post('/api/scans/', {'code': '6462307xx', 'chip_type': "Lay's Classic"})
+        self.assertEqual(r.status_code, 201)
+        self.assertEqual(len(self.client.get('/api/scans/').data), 1)
+
+    def test_scan_history_requires_login(self):
+        self.assertEqual(self.client.get('/api/scans/').status_code, 401)
 
     def test_rating_requires_login_and_average(self):
         body = {'plant_code': '46', 'score': 4}
@@ -39,9 +42,24 @@ class ApiTests(APITestCase):
         self.register()
         self.assertEqual(self.client.post('/api/ratings/', body).status_code, 201)
         self.assertEqual(self.client.post('/api/ratings/', {'plant_code': '46', 'score': 6}).status_code, 400)
-        r = self.client.post('/api/lookup/', {'code': '6462307xx'})
+        r = self.client.post('/api/scans/', {'code': '6462307xx'})
         self.assertEqual(r.data['factory']['average_rating'], 4.0)
         self.assertEqual(Rating.objects.count(), 1)
+
+    def test_rating_one_per_factory_and_put_updates(self):
+        self.register()
+        self.client.post('/api/ratings/', {'plant_code': '46', 'score': 2})
+        dup = self.client.post('/api/ratings/', {'plant_code': '46', 'score': 5})
+        self.assertEqual(dup.status_code, 400)
+        put = self.client.put('/api/ratings/46/', {'plant_code': '46', 'score': 5})
+        self.assertEqual(put.status_code, 200)
+        self.assertEqual(self.client.get('/api/ratings/46/').data['score'], 5)
+        self.assertEqual(Rating.objects.count(), 1)
+
+    def test_put_missing_rating_is_404(self):
+        self.register()
+        r = self.client.put('/api/ratings/46/', {'plant_code': '46', 'score': 3})
+        self.assertEqual(r.status_code, 404)
 
     def test_login(self):
         self.register()

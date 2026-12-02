@@ -34,6 +34,13 @@ class Rating(models.Model):
         validators=[MinValueValidator(1), MaxValueValidator(5)]
     )
     created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            # One rating per user per factory; changing your mind is a PUT.
+            models.UniqueConstraint(fields=['user', 'factory'], name='one_rating_per_user_factory'),
+        ]
 
     def __str__(self):
         return f'{self.factory.plant_code}: {self.score}'

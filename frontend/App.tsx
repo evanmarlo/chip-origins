@@ -8,10 +8,12 @@ import {
   StyleSheet,
   SafeAreaView,
   ActivityIndicator,
+  ScrollView,
 } from 'react-native';
 import { Provider, useDispatch, useSelector } from 'react-redux';
 import { store, RootState, AppDispatch } from './store/store';
 import { lookupFactory } from './store/factorySlice';
+import ScanWidget from './scanner/ScanWidget';
 
 function ChipOriginsHome() {
   const [code, setCode] = useState('');
@@ -29,14 +31,26 @@ function ChipOriginsHome() {
     dispatch(lookupFactory(code.trim()));
   };
 
+  // The user already confirmed the code in the scanner, so look it up right away.
+  // It also goes in the text box, where they can edit it and look it up again.
+  const handleScannedCode = (scannedCode: string) => {
+    setCode(scannedCode);
+    dispatch(lookupFactory(scannedCode));
+  };
+
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.content}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+      >
         <Text style={styles.logo}>🥔</Text>
         <Text style={styles.title}>Chip Origins</Text>
         <Text style={styles.subtitle}>
           Discover where your chips were made!
         </Text>
+
+        <ScanWidget onCode={handleScannedCode} />
 
         <View style={styles.card}>
           <Text style={styles.label}>
@@ -105,7 +119,7 @@ function ChipOriginsHome() {
         <Text style={styles.footer}>
           Every chip has a story.
         </Text>
-      </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -124,7 +138,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFF8E7',
   },
   content: {
-    flex: 1,
+    flexGrow: 1,
     justifyContent: 'center',
     padding: 24,
   },

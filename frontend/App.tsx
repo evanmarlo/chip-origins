@@ -31,8 +31,8 @@ function ChipOriginsHome() {
     dispatch(lookupFactory(code.trim()));
   };
 
-  // The user already confirmed the code in the scanner, so look it up right away.
-  // It also goes in the text box, where they can edit it and look it up again.
+  // Look up a scanned code right away. It also goes in the text box, where the
+  // user can fix a misread and look it up again.
   const handleScannedCode = (scannedCode: string) => {
     setCode(scannedCode);
     dispatch(lookupFactory(scannedCode));

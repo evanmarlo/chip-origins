@@ -4,7 +4,7 @@
 // so the app's TypeScript check doesn't complain about the ".ts" import.)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { findBagCode, findBagCodes, parseBagCode, pickBagCode } from './bagCode.ts';
+import { findBagCode, findBagCodes, findBestByDates, parseBagCode, pickBagCode } from './bagCode.ts';
 import { guideBoxToPhoto } from './focusArea.ts';
 
 const day = (iso) => new Date(`${iso}T12:00:00`);
@@ -146,4 +146,68 @@ test('voting finds nothing when no reading has a code', () => {
   const result = pickBagCode(['DORITOS', 'DINAMITA'], DEC_2026);
   assert.equal(result.match, null);
   assert.equal(result.confident, false);
+});
+
+// Older bags: the code alone could be from any year, so the best-by date has to agree.
+const TODAY_2026 = day('2026-12-07');
+
+test('reads best-by dates in the formats printed on bags', () => {
+  assert.deepEqual(findBestByDates('22 FEB 2022'), [{ month: 1, day: 22, year: 2022 }]);
+  assert.deepEqual(findBestByDates('BEST IF USED BY\n12JAN2027'), [{ month: 0, day: 12, year: 2027 }]);
+  assert.deepEqual(findBestByDates('MAY 8\n611304240'), [{ month: 4, day: 8 }]);
+  assert.deepEqual(findBestByDates('FEB 22 2O22'), [{ month: 1, day: 22, year: 2022 }]);
+  assert.deepEqual(findBestByDates('JAN2027'), []); // no day
+  assert.deepEqual(findBestByDates('DECEMBER 1-800-352-4477'), []);
+});
+
+test('accepts a code from an old bag when its best-by date (with year) agrees', () => {
+  // Doritos photo: made Saturday Nov 20, 2021 (day 324), best by 22 FEB 2022.
+  const match = findBagCode('22 FEB 2022\n6 35 1 324 39\n60 07:37', TODAY_2026);
+  assert.equal(match?.code, '635132439');
+  assert.equal(match?.plantCode, '35');
+  assert.equal(isoDate(match.madeOn), '2021-11-20');
+});
+
+test('accepts a code from an old bag with a best-by date that has no year', () => {
+  // Doritos photo: made Saturday Feb 11 (day 042), best by MAY 8. Feb 11 was last a Saturday in 2023.
+  const match = findBagCode('GUARANTEED FRESH\nMAY 8\n611304240\n76 02:57', TODAY_2026);
+  assert.equal(match?.code, '611304240');
+  assert.equal(isoDate(match.madeOn), '2023-02-11');
+});
+
+test('rejects old codes when there is no best-by date to check them against', () => {
+  assert.equal(findBagCode('6 35 1 324 39', TODAY_2026), null);
+  assert.equal(findBagCode('611304240', TODAY_2026), null);
+  // The consumer phone number on the back of bags looks like a code from Dec 18, 2023.
+  assert.equal(findBagCode('CALL 1-800-352-4477', TODAY_2026), null);
+});
+
+test('rejects old codes when the best-by date does not fit', () => {
+  // Made Nov 20, but best by 10 months later, or before it was made.
+  assert.equal(findBagCode('22 SEP 2022\n6 35 1 324 39', TODAY_2026), null);
+  assert.equal(findBagCode('1 NOV 2022\n6 35 1 324 39', TODAY_2026), null);
+});
+
+test('tolerates a misread year on the best-by date', () => {
+  // Tesseract read "22 FEB 2022" as "22 FEB 2027".
+  const match = findBagCode('22 FEB 2027\n6 35 1 324 39', TODAY_2026);
+  assert.equal(match?.code, '635132439');
+  assert.equal(isoDate(match.madeOn), '2021-11-20');
+});
+
+test('old codes must be read without letters standing in for digits', () => {
+  // "3 1/4 OZ. (92.1 g)" would otherwise pass as 31402921G, made Oct 19, 2022.
+  assert.equal(findBagCode('12JAN2027\nNET WT 3 1/4 OZ. (92.1 g)', TODAY_2026), null);
+});
+
+test('voting uses a best-by date read in a different reading than the code', () => {
+  const result = pickBagCode(['22 FEB 2022', '6 35 1 324 39', '6 35 1 324 39'], TODAY_2026);
+  assert.equal(result.match?.code, '635132439');
+  assert.equal(result.votes, 2);
+});
+
+test('a best-by date is never read as a code', () => {
+  // "2 FEB 2027" joins to 2FEB2027, which passes as a code once B is read as 8.
+  assert.equal(findBagCode('2 FEB 2027', TODAY_2026), null);
+  assert.equal(findBagCode('2 FEB 2027\n635 1324 3°', TODAY_2026), null);
 });

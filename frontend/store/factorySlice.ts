@@ -30,8 +30,12 @@ const initialState: FactoryState = {
   error: null,
 };
 
-// We'll replace this with your Mac's IP address later.
-const API_BASE_URL = 'http://144.39.117.2:8000/api';
+// Each developer can point the app at their own backend by setting
+// EXPO_PUBLIC_API_URL in frontend/.env.local (not committed), for example
+// EXPO_PUBLIC_API_URL=http://localhost:8000/api
+// Otherwise it uses the address below.
+const API_BASE_URL =
+  process.env.EXPO_PUBLIC_API_URL ?? 'http://144.39.117.2:8000/api';
 
 export const lookupFactory = createAsyncThunk<
   LookupResult,

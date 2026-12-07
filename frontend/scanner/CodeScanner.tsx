@@ -11,17 +11,31 @@ import {
 } from 'react-native';
 
 import { type BagCode, pickBagCode } from './bagCode';
+import { describeCameraError, findCameraProblem } from './cameraProblem';
 import { type FocusArea, type Rect, type Size, guideBoxToPhoto } from './focusArea';
 import { pickPhoto } from './pickPhoto';
 import { readText } from './readText';
 
 export interface CodeScannerProps {
-  /** Called when the user confirms the code the scanner found. */
+  /** Called with the code as soon as the scanner reads one. */
   onCode: (code: string, details: BagCode) => void;
   /** Called when the user closes the scanner or chooses to type the code. */
   onCancel: () => void;
   /** Read this photo (e.g. one the user just uploaded) instead of opening the camera. */
   initialPhotoUri?: string;
+}
+
+/** `id` of the camera screen on web, used by the CSS rule below. */
+const CAMERA_ID = 'code-scanner-camera';
+
+// On web, expo-camera mirrors the preview like a selfie whenever the browser
+// doesn't say the camera faces away, which is every laptop and USB webcam. That
+// shows the code backwards, so turn the mirroring off. (Photos are never
+// mirrored, only the preview.)
+if (Platform.OS === 'web' && typeof document !== 'undefined') {
+  const style = document.createElement('style');
+  style.textContent = `#${CAMERA_ID} video { transform: none !important; }`;
+  document.head.appendChild(style);
 }
 
 /** Where the photo being read came from; decides what "try again" does. */
@@ -30,9 +44,6 @@ type PhotoSource = 'camera' | 'upload';
 type Stage =
   | { kind: 'camera' }
   | { kind: 'reading'; photoUri: string }
-  | { kind: 'found'; photoUri: string; match: BagCode }
-  /** A code was read, but the readings didn't agree, so the user should check it. */
-  | { kind: 'unsure'; photoUri: string; match: BagCode }
   | { kind: 'notFound'; photoUri: string }
   | { kind: 'error'; message: string; photoUri?: string };
 
@@ -50,6 +61,9 @@ export default function CodeScanner({ onCode, onCancel, initialPhotoUri }: CodeS
   const [cameraReady, setCameraReady] = useState(false);
   const [torchOn, setTorchOn] = useState(false);
   const [viewSize, setViewSize] = useState<Size | null>(null);
+  // Why the camera didn't turn on after "Allow camera", shown on that screen.
+  const [cameraProblem, setCameraProblem] = useState<string | null>(null);
+  const [askingForCamera, setAskingForCamera] = useState(false);
   const cameraRef = useRef<CameraView>(null);
   // Bumped whenever a scan starts or is abandoned, so a slow result from an
   // earlier photo can't overwrite what the user is doing now.
@@ -74,11 +88,12 @@ export default function CodeScanner({ onCode, onCancel, initialPhotoUri }: CodeS
       }
       if (id !== scanId.current) return;
 
-      const { match, confident } = pickBagCode(readings);
-      if (!match) {
-        setStage({ kind: 'notFound', photoUri });
+      // Use the code most readings agreed on straight away; the app looks it up.
+      const { match } = pickBagCode(readings);
+      if (match) {
+        onCode(match.code, match);
       } else {
-        setStage({ kind: confident ? 'found' : 'unsure', photoUri, match });
+        setStage({ kind: 'notFound', photoUri });
       }
     } catch (error) {
       if (id !== scanId.current) return;
@@ -112,6 +127,21 @@ export default function CodeScanner({ onCode, onCancel, initialPhotoUri }: CodeS
     if (uri) await readCode(uri, 'upload');
   }
 
+  async function allowCamera() {
+    setCameraProblem(null);
+    setAskingForCamera(true);
+    try {
+      const response = await requestPermission();
+      // When it works, the camera opens. Otherwise say why, instead of showing
+      // the same screen again.
+      if (!response.granted) setCameraProblem(await findCameraProblem());
+    } catch {
+      setCameraProblem("Couldn't turn on the camera. You can choose a photo instead.");
+    } finally {
+      setAskingForCamera(false);
+    }
+  }
+
   function scanAgain() {
     scanId.current++;
     setCameraReady(false);
@@ -124,10 +154,7 @@ export default function CodeScanner({ onCode, onCancel, initialPhotoUri }: CodeS
   }
 
   // "Try again" repeats whatever the user did last; the other option is offered second.
-  const retry =
-    source === 'upload'
-      ? { label: 'Choose another photo', onPress: choosePhoto }
-      : { label: 'Scan again', onPress: scanAgain };
+  const tryAgain = source === 'upload' ? choosePhoto : scanAgain;
   const otherWay =
     source === 'upload'
       ? { label: 'Use the camera', onPress: scanAgain }
@@ -144,54 +171,20 @@ export default function CodeScanner({ onCode, onCancel, initialPhotoUri }: CodeS
           {stage.kind === 'reading' && (
             <>
               <ActivityIndicator size="large" color={RED} />
-              <Text style={styles.body}>Reading the code…</Text>
-              <LinkButton label="Cancel" onPress={cancel} />
-            </>
-          )}
-
-          {stage.kind === 'found' && (
-            <>
-              <Text style={styles.label}>Code found</Text>
-              <CodeText code={stage.match.code} />
-              <Text style={styles.body}>
-                Plant {stage.match.plantCode} · made {formatDate(stage.match.madeOn)}
-              </Text>
-              <Text style={styles.body}>Check that it matches the code on your bag.</Text>
-              <PrimaryButton
-                label="Use this code"
-                onPress={() => onCode(stage.match.code, stage.match)}
-              />
-              <SecondaryButton {...retry} />
-              <LinkButton label="Cancel" onPress={cancel} />
-            </>
-          )}
-
-          {stage.kind === 'unsure' && (
-            <>
-              <Text style={styles.warning}>Check this code against your bag</Text>
-              <CodeText code={stage.match.code} />
-              <Text style={styles.body}>
-                The photo was hard to read, so this might not be exact. The red digits are the
-                plant code. Make sure they match your bag, or try again a little closer.
-              </Text>
-              <PrimaryButton
-                label="It matches, use it"
-                onPress={() => onCode(stage.match.code, stage.match)}
-              />
-              <SecondaryButton {...retry} />
+              <Text style={styles.body}>Processing...</Text>
               <LinkButton label="Cancel" onPress={cancel} />
             </>
           )}
 
           {stage.kind === 'notFound' && (
             <>
-              <Text style={styles.title}>Couldn't find a bag code</Text>
+              <Text style={styles.title}>Couldn't read the code</Text>
               <Text style={styles.body}>
                 {source === 'upload'
                   ? 'Try a close-up photo where the code fills most of the picture, without glare.'
                   : 'Get close enough that the code fills the box, tilt the bag to get rid of glare, and make sure the code is in focus.'}
               </Text>
-              <PrimaryButton {...retry} />
+              <PrimaryButton label="Try again" onPress={tryAgain} />
               <SecondaryButton {...otherWay} />
               <SecondaryButton label="Type it instead" onPress={cancel} />
             </>
@@ -201,7 +194,8 @@ export default function CodeScanner({ onCode, onCancel, initialPhotoUri }: CodeS
             <>
               <Text style={styles.title}>Something went wrong</Text>
               <Text style={styles.body}>{stage.message}</Text>
-              <PrimaryButton label="Try again" onPress={retry.onPress} />
+              <PrimaryButton label="Try again" onPress={tryAgain} />
+              <SecondaryButton {...otherWay} />
               <SecondaryButton label="Type it instead" onPress={cancel} />
             </>
           )}
@@ -226,8 +220,13 @@ export default function CodeScanner({ onCode, onCancel, initialPhotoUri }: CodeS
           <Text style={styles.body}>
             Chip Origins uses your camera to read the code printed next to the date on your bag.
           </Text>
+          {cameraProblem && <Text style={styles.problem}>{cameraProblem}</Text>}
           {permission.canAskAgain ? (
-            <PrimaryButton label="Allow camera" onPress={requestPermission} />
+            askingForCamera ? (
+              <ActivityIndicator size="large" color={RED} style={styles.spinner} />
+            ) : (
+              <PrimaryButton label="Allow camera" onPress={allowCamera} />
+            )
           ) : (
             <Text style={styles.body}>
               Camera access is turned off. You can turn it on in your{' '}
@@ -245,6 +244,10 @@ export default function CodeScanner({ onCode, onCancel, initialPhotoUri }: CodeS
 
   return (
     <View
+      // A key makes this a new element rather than reusing the spinner's. On
+      // web, onLayout only works on an element that had it from the start.
+      key="camera"
+      nativeID={CAMERA_ID}
       style={styles.cameraScreen}
       onLayout={(event) => {
         const { width, height } = event.nativeEvent.layout;
@@ -257,12 +260,7 @@ export default function CodeScanner({ onCode, onCancel, initialPhotoUri }: CodeS
         facing="back"
         enableTorch={torchOn}
         onCameraReady={() => setCameraReady(true)}
-        onMountError={(event) =>
-          setStage({
-            kind: 'error',
-            message: `Couldn't start the camera (${event.message}). You can choose a photo instead.`,
-          })
-        }
+        onMountError={(error) => setStage({ kind: 'error', message: describeCameraError(error) })}
       />
 
       {box && (
@@ -310,17 +308,6 @@ export default function CodeScanner({ onCode, onCancel, initialPhotoUri }: CodeS
   );
 }
 
-/** The code in large type, with the plant code (characters 2-3) highlighted. */
-function CodeText({ code }: { code: string }) {
-  return (
-    <Text style={styles.code} accessibilityLabel={`Code ${code.split('').join(' ')}`}>
-      {code[0]}
-      <Text style={styles.plantCode}>{code.slice(1, 3)}</Text>
-      {code.slice(3)}
-    </Text>
-  );
-}
-
 function PrimaryButton({ label, onPress }: { label: string; onPress: () => void }) {
   return (
     <TouchableOpacity accessibilityRole="button" style={styles.primaryButton} onPress={onPress}>
@@ -351,14 +338,6 @@ function OverlayButton({ label, onPress }: { label: string; onPress: () => void 
       <Text style={styles.overlayButtonText}>{label}</Text>
     </TouchableOpacity>
   );
-}
-
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-/** e.g. "Wed, Oct 7, 2026". `madeOn` is a UTC date, so read it in UTC. */
-function formatDate(date: Date): string {
-  return `${WEEKDAYS[date.getUTCDay()]}, ${MONTHS[date.getUTCMonth()]} ${date.getUTCDate()}, ${date.getUTCFullYear()}`;
 }
 
 /** Where the guide box sits: centered, 85% of the width (at most 420 px), 140 px tall. */
@@ -404,34 +383,23 @@ const styles = StyleSheet.create({
     color: '#B22222',
     textAlign: 'center',
   },
-  label: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#2E7D32',
-    textAlign: 'center',
-  },
-  warning: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#B26A00',
-    textAlign: 'center',
-  },
   body: {
     fontSize: 15,
     color: '#555',
     textAlign: 'center',
     lineHeight: 21,
   },
-  code: {
-    fontSize: 34,
-    fontWeight: 'bold',
-    letterSpacing: 2,
+  problem: {
+    fontSize: 15,
+    color: '#B22222',
     textAlign: 'center',
-    color: '#222',
-    fontFamily: Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' }),
+    lineHeight: 21,
+    padding: 12,
+    borderRadius: 10,
+    backgroundColor: '#FDECEA',
   },
-  plantCode: {
-    color: RED,
+  spinner: {
+    marginVertical: 12,
   },
   primaryButton: {
     backgroundColor: RED,

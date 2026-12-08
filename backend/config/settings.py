@@ -50,6 +50,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'whitenoise.middleware.WhiteNoiseMiddleware',  # serves admin static files under gunicorn
     'corsheaders.middleware.CorsMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
@@ -154,3 +155,16 @@ CORS_ALLOWED_ORIGINS = [o for o in os.environ.get('CORS_ALLOWED_ORIGINS', '').sp
 
 # Shared source of truth for plant codes (repo root).
 PLANT_CODES_CSV = BASE_DIR.parent / 'plant_codes.csv'
+
+# --- Deployment ---
+STATIC_ROOT = BASE_DIR / 'staticfiles'  # `manage.py collectstatic` writes here
+
+# SQLite lives next to the code by default; set DB_PATH to keep it somewhere safer on the server.
+DATABASES['default']['NAME'] = os.environ.get('DB_PATH', str(BASE_DIR / 'db.sqlite3'))
+
+# Set to True once the site is served over HTTPS.
+if os.environ.get('HTTPS', 'False') == 'True':
+    SECURE_SSL_REDIRECT = True
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')

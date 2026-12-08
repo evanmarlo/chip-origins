@@ -1,0 +1,14 @@
+# Install: sudo cp deploy/chip-origins.service /etc/systemd/system/
+# Paths assume the repo is at /home/ubuntu/chip-origins and the venv at /home/ubuntu/myvenv.
+[Unit]
+Description=Chip Origins API (gunicorn)
+After=network.target
+
+[Service]
+User=ubuntu
+WorkingDirectory=/home/ubuntu/chip-origins/backend
+ExecStart=/home/ubuntu/myvenv/bin/gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 3
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

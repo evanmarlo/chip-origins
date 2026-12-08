@@ -32,7 +32,9 @@ Do these steps on the EC2 instance (connect with SSH).
 
 > **Server already set up before Dec 8?** You don't need all of Part 1. Just do this once:
 > 1. Get the new CORS settings: `cd ~/chip-origins && git pull`
-> 2. In `backend/.env`, set these three lines (see step 2 below for what they mean):
+> 2. In `backend/.env`, change or add only these three lines (see step 2 below for what they mean).
+>    Keep every other line, especially `SECRET_KEY` and `DB_PATH`. If you also reach Django by the
+>    server's IP, keep that IP in `ALLOWED_HOSTS` too (ours: `3.147.37.109,localhost,...`).
 >    ```
 >    ALLOWED_HOSTS=localhost,127.0.0.1,.trycloudflare.com
 >    CORS_ALLOWED_ORIGINS=https://chip-origins.expo.app,http://localhost:8081
@@ -68,7 +70,9 @@ If you already have the repo, run `git pull` inside `~/chip-origins` instead of 
 cp .env.example .env
 nano .env
 ```
-Replace everything in it with this (keep each value on one line):
+On a **new** server, replace everything in it with this (keep each value on one line).
+If `.env` already exists, don't replace it: edit only the lines that differ. Replacing it drops
+`DB_PATH`, and Django then quietly switches to a new, empty database.
 ```
 SECRET_KEY=paste-a-long-random-value-here
 DEBUG=False
@@ -141,7 +145,8 @@ If it isn't, ask a teammate who owns it to invite you.
 
 ### 3A. Server person
 1. **Start the instance** in the AWS console (EC2 > Instances > select it > Instance state > Start).
-2. **Connect with SSH.** The public IP is probably new, since it changes every time the instance starts.
+2. **Connect with SSH.** Our instance has an Elastic IP, so its address stays `3.147.37.109`.
+   (Without an Elastic IP, the public IP changes every time the instance starts.)
 3. **Check Django is running:**
    ```bash
    sudo systemctl status chip-origins
@@ -223,4 +228,6 @@ When frontend code changes, the website person runs `npm run deploy:web:prod` ag
   running on a laptop or phone, not from the hosted `https://` website.
 - **nginx on port 80:** `deploy/nginx-chip-origins.conf` lets Django answer on port 80 for networks
   that block port 8000. Setup steps are in the comments at the top of that file. The tunnel doesn't need it.
-- **Backups:** the database is the file `backend/db.sqlite3` on the server. It isn't on GitHub, so copy it somewhere safe.
+- **Backups:** the database is the file named by `DB_PATH` in `backend/.env`. On our server that's
+  `~/chip-origins-data/db.sqlite3` (without `DB_PATH` it would be `backend/db.sqlite3`).
+  It isn't on GitHub, so copy it somewhere safe.

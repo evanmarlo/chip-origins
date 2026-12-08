@@ -42,6 +42,17 @@ pip install -r requirements.txt && python manage.py migrate && python manage.py 
 sudo systemctl restart chip-origins
 ```
 
+## Port 80 (nginx)
+nginx forwards port 80 to gunicorn, so the API also works on networks that block port 8000
+(`http://<ec2-public-ip>/api/`). Port 8000 keeps working. Allow port 80 in the Security Group.
+```bash
+sudo apt-get install -y nginx
+sudo cp deploy/nginx-chip-origins.conf /etc/nginx/sites-available/chip-origins
+sudo ln -sf /etc/nginx/sites-available/chip-origins /etc/nginx/sites-enabled/chip-origins
+sudo rm -f /etc/nginx/sites-enabled/default
+sudo nginx -t && sudo systemctl enable --now nginx && sudo systemctl reload nginx
+```
+
 ## Smoke test
 ```bash
 curl http://<ec2-public-ip>:8000/api/factories/
@@ -50,5 +61,5 @@ curl -X POST http://<ec2-public-ip>:8000/api/scans/ -H 'Content-Type: applicatio
 
 ## Later / optional
 - `.env` and `db.sqlite3` are never committed; back up the database file.
-- HTTPS: put nginx + a certificate in front on port 443, then set `HTTPS=True`.
+- HTTPS: add a certificate to the nginx config and listen on port 443, then set `HTTPS=True`.
 - Move to RDS by changing `DATABASES` in `settings.py` if SQLite is not enough.

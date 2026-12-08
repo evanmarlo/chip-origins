@@ -13,17 +13,25 @@ import {
 import { Provider, useDispatch, useSelector } from 'react-redux';
 import { store, RootState, AppDispatch } from './store/store';
 import { lookupFactory } from './store/factorySlice';
+import { logoutUser } from './auth/authSlice';
 import ScanWidget from './scanner/ScanWidget';
 import FactoryDirectory from './screens/FactoryDirectory';
+import AuthScreen from './screens/AuthScreen';
+import FactoryRating from './screens/FactoryRating';
 
 function ChipOriginsHome() {
   const [code, setCode] = useState('');
   const [showDirectory, setShowDirectory] = useState(false);
+  const [showAuth, setShowAuth] = useState(false);
 
   const dispatch = useDispatch<AppDispatch>();
 
   const { result, loading, error } = useSelector(
     (state: RootState) => state.factory
+  );
+
+  const { token } = useSelector(
+    (state: RootState) => state.auth
   );
 
   // Look up a manufacturing code entered manually.
@@ -42,11 +50,34 @@ function ChipOriginsHome() {
     dispatch(lookupFactory(scannedCode));
   };
 
-  // Display the Factory Directory when selected.
+  // Log out the currently authenticated user.
+  const handleLogout = () => {
+    dispatch(logoutUser());
+  };
+
+  // Refresh the factory information after a rating is saved.
+  const handleRatingSaved = () => {
+    if (result?.code) {
+      dispatch(lookupFactory(result.code));
+    }
+  };
+
+  // Display the Factory Directory.
   if (showDirectory) {
     return (
       <SafeAreaView style={styles.container}>
-        <FactoryDirectory onBack={() => setShowDirectory(false)} />
+        <FactoryDirectory
+          onBack={() => setShowDirectory(false)}
+        />
+      </SafeAreaView>
+    );
+  }
+
+  // Display the Login / Registration screen.
+  if (showAuth) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <AuthScreen onBack={() => setShowAuth(false)} />
       </SafeAreaView>
     );
   }
@@ -64,6 +95,33 @@ function ChipOriginsHome() {
         <Text style={styles.subtitle}>
           Discover where your chips were made!
         </Text>
+
+        {/* Authentication navigation */}
+        {token ? (
+          <View style={styles.authSection}>
+            <Text style={styles.loggedInText}>
+              ✓ You are logged in!
+            </Text>
+
+            <TouchableOpacity
+              style={styles.directoryButton}
+              onPress={handleLogout}
+            >
+              <Text style={styles.directoryButtonText}>
+                Log Out
+              </Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <TouchableOpacity
+            style={styles.directoryButton}
+            onPress={() => setShowAuth(true)}
+          >
+            <Text style={styles.directoryButtonText}>
+              Login / Register
+            </Text>
+          </TouchableOpacity>
+        )}
 
         {/* Factory Directory navigation button */}
         <TouchableOpacity
@@ -144,6 +202,13 @@ function ChipOriginsHome() {
             <Text style={styles.detail}>
               Total Ratings: {result.factory.rating_count}
             </Text>
+
+            {/* New 1–5 star rating component */}
+            <FactoryRating
+              plantCode={result.factory.plant_code}
+              factoryName={`${result.factory.city}, ${result.factory.state}`}
+              onRatingSaved={handleRatingSaved}
+            />
           </View>
         )}
 
@@ -191,6 +256,16 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: 10,
     marginBottom: 35,
+  },
+  authSection: {
+    marginBottom: 5,
+  },
+  loggedInText: {
+    color: '#2E7D32',
+    fontSize: 16,
+    fontWeight: 'bold',
+    textAlign: 'center',
+    marginBottom: 15,
   },
   directoryButton: {
     backgroundColor: '#FFFFFF',

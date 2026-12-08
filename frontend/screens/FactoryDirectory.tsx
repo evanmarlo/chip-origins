@@ -1,5 +1,5 @@
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -10,7 +10,8 @@ import {
 } from 'react-native';
 import { useDispatch, useSelector } from 'react-redux';
 import { AppDispatch, RootState } from '../store/store';
-import { fetchFactories } from '../store/factorySlice';
+import { fetchFactories, Factory } from '../store/factorySlice';
+import FactoryRating from './FactoryRating';
 
 interface Props {
   onBack: () => void;
@@ -18,6 +19,9 @@ interface Props {
 
 export default function FactoryDirectory({ onBack }: Props) {
   const dispatch = useDispatch<AppDispatch>();
+
+  const [selectedFactory, setSelectedFactory] =
+    useState<Factory | null>(null);
 
   const { factories, directoryLoading, directoryError } = useSelector(
     (state: RootState) => state.factory
@@ -27,14 +31,79 @@ export default function FactoryDirectory({ onBack }: Props) {
     dispatch(fetchFactories());
   }, [dispatch]);
 
+  // Refresh factory ratings after a rating is submitted.
+  const handleRatingSaved = () => {
+    dispatch(fetchFactories());
+  };
+
+  // Display the selected factory's details and rating form.
+  if (selectedFactory) {
+    const factory =
+      factories.find(
+        (item) => item.plant_code === selectedFactory.plant_code
+      ) ?? selectedFactory;
+
+    return (
+      <View style={styles.container}>
+        <ScrollView contentContainerStyle={styles.content}>
+          <TouchableOpacity
+            onPress={() => setSelectedFactory(null)}
+            style={styles.backButton}
+          >
+            <Text style={styles.backText}>
+              ← Back to Factory Directory
+            </Text>
+          </TouchableOpacity>
+
+          <Text style={styles.title}>Factory Details</Text>
+
+          <View style={styles.factoryCard}>
+            <Text style={styles.factoryName}>
+              {factory.city}, {factory.state}
+            </Text>
+
+            <Text style={styles.detail}>
+              Country: {factory.country}
+            </Text>
+
+            <Text style={styles.detail}>
+              Plant Code: {factory.plant_code}
+            </Text>
+
+            <Text style={styles.detail}>
+              Average Rating:{' '}
+              {factory.average_rating === null
+                ? 'Not rated yet'
+                : `${factory.average_rating.toFixed(1)} / 5`}
+            </Text>
+
+            <Text style={styles.detail}>
+              Total Ratings: {factory.rating_count}
+            </Text>
+          </View>
+
+          <FactoryRating
+            plantCode={factory.plant_code}
+            factoryName={`${factory.city}, ${factory.state}`}
+            onRatingSaved={handleRatingSaved}
+          />
+        </ScrollView>
+      </View>
+    );
+  }
+
   return (
     <View style={styles.container}>
       <ScrollView contentContainerStyle={styles.content}>
-        <TouchableOpacity onPress={onBack} style={styles.backButton}>
+        <TouchableOpacity
+          onPress={onBack}
+          style={styles.backButton}
+        >
           <Text style={styles.backText}>← Back to Home</Text>
         </TouchableOpacity>
 
         <Text style={styles.title}>Factory Directory</Text>
+
         <Text style={styles.subtitle}>
           Explore the factories behind your favorite chips!
         </Text>
@@ -46,6 +115,7 @@ export default function FactoryDirectory({ onBack }: Props) {
         {directoryError && (
           <View>
             <Text style={styles.error}>{directoryError}</Text>
+
             <TouchableOpacity
               style={styles.retryButton}
               onPress={() => dispatch(fetchFactories())}
@@ -62,7 +132,12 @@ export default function FactoryDirectory({ onBack }: Props) {
             </Text>
 
             {factories.map((factory) => (
-              <View key={factory.plant_code} style={styles.factoryCard}>
+              <TouchableOpacity
+                key={factory.plant_code}
+                style={styles.factoryCard}
+                onPress={() => setSelectedFactory(factory)}
+                activeOpacity={0.7}
+              >
                 <Text style={styles.factoryName}>
                   {factory.city}, {factory.state}
                 </Text>
@@ -85,7 +160,11 @@ export default function FactoryDirectory({ onBack }: Props) {
                 <Text style={styles.detail}>
                   Total Ratings: {factory.rating_count}
                 </Text>
-              </View>
+
+                <Text style={styles.viewDetails}>
+                  View Details & Rate Factory →
+                </Text>
+              </TouchableOpacity>
             ))}
           </>
         )}
@@ -147,6 +226,12 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#555',
     marginBottom: 5,
+  },
+  viewDetails: {
+    color: '#D62828',
+    fontSize: 14,
+    fontWeight: 'bold',
+    marginTop: 12,
   },
   error: {
     color: '#D62828',

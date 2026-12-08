@@ -13,7 +13,8 @@ In `.env` set:
 - `SECRET_KEY` to a long random value: `python -c "import secrets; print(secrets.token_urlsafe(50))"`
 - `DEBUG=False`
 - `ALLOWED_HOSTS=<ec2-public-ip>,<domain if any>`
-- `CORS_ALLOWED_ORIGINS=<where the Expo web app is served, e.g. http://localhost:8081>`
+- `CORS_ALLOWED_ORIGINS=<where the Expo web app is served, e.g. https://chip-origins.expo.app>`
+- `CORS_ALLOWED_ORIGIN_REGEXES=^https://chip-origins--[a-z0-9]+\.expo\.app$` (EAS Hosting preview deploys, whose address changes every deploy)
 
 ```bash
 python manage.py migrate
@@ -63,3 +64,49 @@ curl -X POST http://<ec2-public-ip>:8000/api/scans/ -H 'Content-Type: applicatio
 - `.env` and `db.sqlite3` are never committed; back up the database file.
 - HTTPS: add a certificate to the nginx config and listen on port 443, then set `HTTPS=True`.
 - Move to RDS by changing `DATABASES` in `settings.py` if SQLite is not enough.
+
+## HTTPS for the API with a Cloudflare tunnel
+The website on EAS Hosting is served over `https://`, and browsers block it from calling an `http://` API.
+A Cloudflare quick tunnel gives Django a temporary `https://<random>.trycloudflare.com` address.
+
+Install `cloudflared` on the EC2 instance (once):
+```bash
+curl -L https://pkg.cloudflare.com/cloudflare-main.gpg | sudo tee /usr/share/keyrings/cloudflare-archive-keyring.gpg >/dev/null
+echo "deb [signed-by=/usr/share/keyrings/cloudflare-archive-keyring.gpg] https://pkg.cloudflare.com/cloudflared $(lsb_release -cs) main" | sudo tee /etc/apt/sources.list.d/cloudflared.list
+sudo apt update && sudo apt install -y cloudflared
+```
+
+Server `.env` (once; then `sudo systemctl restart chip-origins`):
+- `ALLOWED_HOSTS=localhost,127.0.0.1,.trycloudflare.com,<ec2-public-ip>` (the leading dot matches any tunnel address)
+- `CORS_ALLOWED_ORIGINS=https://chip-origins.expo.app`
+- `CORS_ALLOWED_ORIGIN_REGEXES=^https://chip-origins--[a-z0-9]+\.expo\.app$` (preview deploys)
+- Leave `HTTPS` off: the tunnel reaches gunicorn over plain HTTP, and `HTTPS=True` would redirect forever.
+
+Start the tunnel (gunicorn is already listening on port 8000 through the systemd service):
+```bash
+cloudflared tunnel --url http://localhost:8000
+```
+It prints the `https://<random>.trycloudflare.com` address. Keep it running (a second SSH session or `tmux`).
+The address is new every time the tunnel starts, so the website has to be redeployed with it (below).
+
+Check from your laptop: `curl https://<random>.trycloudflare.com/api/factories/`
+
+## Frontend website (EAS Hosting)
+The web version of the Expo app is hosted by EAS Hosting at `https://chip-origins.expo.app`
+(Expo project `chip-origins`, ID in `frontend/app.json`). The API address is built into the site when it's
+exported, from `EXPO_PUBLIC_API_URL`, so set it in `frontend/.env` first (see `frontend/.env.example`):
+```bash
+EXPO_PUBLIC_API_URL=https://<random>.trycloudflare.com/api
+```
+Then, from `frontend/`:
+```bash
+npx eas-cli@latest login      # once per machine, with an Expo account that's on the project
+npm run deploy:web            # preview deploy: new https://chip-origins--<id>.expo.app URL each time
+npm run deploy:web:prod       # production deploy: https://chip-origins.expo.app
+```
+
+## Demo day (EC2 normally stopped)
+1. Start the instance and SSH in. Check `sudo systemctl status chip-origins` shows gunicorn running.
+2. Run `cloudflared tunnel --url http://localhost:8000` and copy the `https://...trycloudflare.com` address.
+3. On your laptop, put that address (plus `/api`) in `frontend/.env` and run `npm run deploy:web:prod` from `frontend/`.
+4. Open `https://chip-origins.expo.app`. Stop the tunnel and the instance after the demo.

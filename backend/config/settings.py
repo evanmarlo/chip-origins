@@ -49,9 +49,9 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    'corsheaders.middleware.CorsMiddleware',  # first, so every response (even redirects) gets CORS headers
     'django.middleware.security.SecurityMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',  # serves admin static files under gunicorn
-    'corsheaders.middleware.CorsMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -152,6 +152,8 @@ REST_FRAMEWORK = {
 # Expo web/dev servers run on other origins. Tighten this before deploying.
 CORS_ALLOW_ALL_ORIGINS = DEBUG
 CORS_ALLOWED_ORIGINS = [o for o in os.environ.get('CORS_ALLOWED_ORIGINS', '').split(',') if o]
+# Patterns for origins that change, such as EAS Hosting preview deploys (<name>--<id>.expo.app).
+CORS_ALLOWED_ORIGIN_REGEXES = [r for r in os.environ.get('CORS_ALLOWED_ORIGIN_REGEXES', '').split(',') if r]
 
 # Shared source of truth for plant codes (repo root).
 PLANT_CODES_CSV = BASE_DIR.parent / 'plant_codes.csv'

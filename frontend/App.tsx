@@ -14,15 +14,19 @@ import { Provider, useDispatch, useSelector } from 'react-redux';
 import { store, RootState, AppDispatch } from './store/store';
 import { lookupFactory } from './store/factorySlice';
 import ScanWidget from './scanner/ScanWidget';
+import FactoryDirectory from './screens/FactoryDirectory';
 
 function ChipOriginsHome() {
   const [code, setCode] = useState('');
+  const [showDirectory, setShowDirectory] = useState(false);
 
   const dispatch = useDispatch<AppDispatch>();
+
   const { result, loading, error } = useSelector(
     (state: RootState) => state.factory
   );
 
+  // Look up a manufacturing code entered manually.
   const handleLookup = () => {
     if (!code.trim() || loading) {
       return;
@@ -31,12 +35,21 @@ function ChipOriginsHome() {
     dispatch(lookupFactory(code.trim()));
   };
 
-  // Look up a scanned code right away. It also goes in the text box, where the
-  // user can fix a misread and look it up again.
+  // Look up a scanned code automatically.
+  // Also put it in the text box so the user can correct it.
   const handleScannedCode = (scannedCode: string) => {
     setCode(scannedCode);
     dispatch(lookupFactory(scannedCode));
   };
+
+  // Display the Factory Directory when selected.
+  if (showDirectory) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <FactoryDirectory onBack={() => setShowDirectory(false)} />
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.container}>
@@ -45,13 +58,27 @@ function ChipOriginsHome() {
         keyboardShouldPersistTaps="handled"
       >
         <Text style={styles.logo}>🥔</Text>
+
         <Text style={styles.title}>Chip Origins</Text>
+
         <Text style={styles.subtitle}>
           Discover where your chips were made!
         </Text>
 
+        {/* Factory Directory navigation button */}
+        <TouchableOpacity
+          style={styles.directoryButton}
+          onPress={() => setShowDirectory(true)}
+        >
+          <Text style={styles.directoryButtonText}>
+            View All Factories
+          </Text>
+        </TouchableOpacity>
+
+        {/* Existing chip bag scanner */}
         <ScanWidget onCode={handleScannedCode} />
 
+        {/* Manual manufacturing code lookup */}
         <View style={styles.card}>
           <Text style={styles.label}>
             Enter Manufacturing Code
@@ -67,7 +94,10 @@ function ChipOriginsHome() {
           />
 
           <TouchableOpacity
-            style={[styles.button, loading && styles.disabledButton]}
+            style={[
+              styles.button,
+              loading && styles.disabledButton,
+            ]}
             onPress={handleLookup}
             disabled={loading}
           >
@@ -85,6 +115,7 @@ function ChipOriginsHome() {
           )}
         </View>
 
+        {/* Factory lookup result */}
         {result && (
           <View style={styles.resultCard}>
             <Text style={styles.resultTitle}>
@@ -124,6 +155,7 @@ function ChipOriginsHome() {
   );
 }
 
+// Redux Provider wraps the entire application.
 export default function App() {
   return (
     <Provider store={store}>
@@ -159,6 +191,20 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: 10,
     marginBottom: 35,
+  },
+  directoryButton: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 2,
+    borderColor: '#D62828',
+    padding: 15,
+    borderRadius: 10,
+    alignItems: 'center',
+    marginBottom: 20,
+  },
+  directoryButtonText: {
+    color: '#D62828',
+    fontSize: 16,
+    fontWeight: 'bold',
   },
   card: {
     backgroundColor: '#FFFFFF',

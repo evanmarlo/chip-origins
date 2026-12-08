@@ -39,4 +39,5 @@ Send the token as `Authorization: Token <token>`.
 ## Notes
 - Some plants in `plant_codes.csv` have no location yet; a scan returns them with an empty `location`. Fill in the CSV as we learn more.
 - Ratings are per factory, one per user per factory (change it with PUT). The average is computed, not stored.
+- Deploying to EC2: see `DEPLOY.md`.
 - Config comes from `backend/.env` (`SECRET_KEY`, `DEBUG`, `ALLOWED_HOSTS`, `CORS_ALLOWED_ORIGINS`). With no `.env`, `DEBUG` is off, so set `DEBUG=True` for local work.

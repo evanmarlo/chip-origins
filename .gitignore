@@ -8,3 +8,4 @@ node_modules/
 
 # Bag photos kept locally for testing the scanner (too big to commit)
 /chips*.png
+staticfiles/

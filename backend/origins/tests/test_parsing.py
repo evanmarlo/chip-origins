@@ -17,9 +17,13 @@ class ParseCodeTests(SimpleTestCase):
         self.assertEqual(parse_code(' 646 2307-xx ').raw, '6462307XX')
 
     def test_too_short_or_junk(self):
-        for bad in ('', '12', '12!'):
+        for bad in ('', '1', '12!'):
             with self.assertRaises(InvalidCode):
                 parse_code(bad)
+
+    def test_direct_two_character_plant_code(self):
+        p = parse_code('46')
+        self.assertEqual((p.plant_code, p.day_of_week, p.day_of_year), ('46', None, None))
 
     def test_date_matches_known_example(self):
         self.assertEqual(manufacture_date(parse_code('6462307xx'), 2024), date(2024, 11, 2))

@@ -4,11 +4,6 @@ Some bags of chips are better than others. Chip Origins tells you **which Frito-
 take a photo of the code printed on the bag (or type it in) and the app shows the plant's location
 and how other people have rated chips from that factory.
 
-**Live site:** https://chip-origins.expo.app
-
-> The website is always online. The lookup server runs on our EC2 instance, which we turn on for demos
-> to save money. When it's off, the site loads and can read a code from a photo, but can't look it up.
-
 ## Features
 
 - **Scan the bag:** take a photo, or upload one, and the app reads the manufacturing code with text recognition (OCR).

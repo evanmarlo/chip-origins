@@ -4,7 +4,7 @@ Some bags of chips are better than others. Chip Origins tells you **which Frito-
 take a photo of the code printed on the bag (or type it in) and the app shows the plant's location
 and how other people have rated chips from that factory.
 
-**Live site:** https://chip-origins.expo.app
+**Live site:** https://chip-origins.expo.app (backend may not be running to save costs)
 
 ## Features
 
